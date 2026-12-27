@@ -1,0 +1,94 @@
+@import "tailwindcss";
+
+:root {
+  --bg-canvas: #0b0d10;
+  --bg-surface: #12151b;
+  --bg-elevated: #1a1f28;
+  --text-primary: #e6eaf0;
+  --text-secondary: #9ba3b0;
+  --text-muted: #6e7787;
+  --accent: #4f8ff7;
+  --accent-hover: #3b7ae0;
+  --border-hairline: rgba(255, 255, 255, 0.08);
+  --border-focus: rgba(255, 255, 255, 0.14);
+
+  --status-fail-text: #e06c75;
+  --status-fail-bg: rgba(224, 108, 117, 0.12);
+  --status-fail-border: rgba(224, 108, 117, 0.28);
+
+  --status-warn-text: #d19a66;
+  --status-warn-bg: rgba(209, 154, 102, 0.12);
+  --status-warn-border: rgba(209, 154, 102, 0.28);
+
+  --status-pass-text: #6fb98f;
+  --status-pass-bg: rgba(111, 185, 143, 0.12);
+  --status-pass-border: rgba(111, 185, 143, 0.28);
+}
+
+@theme inline {
+  --color-canvas: var(--bg-canvas);
+  --color-surface: var(--bg-surface);
+  --color-elevated: var(--bg-elevated);
+  --color-foreground: var(--text-primary);
+  --color-muted: var(--text-secondary);
+  --color-subtle: var(--text-muted);
+  --color-accent: var(--accent);
+  --color-accent-hover: var(--accent-hover);
+  --font-sans: var(--font-ibm-plex-sans);
+  --font-mono: var(--font-jetbrains-mono);
+}
+
+html,
+body {
+  background-color: var(--bg-canvas);
+  color: var(--text-primary);
+  font-family: var(--font-sans), system-ui, -apple-system, sans-serif;
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+.hairline-border {
+  border: 1px solid var(--border-hairline);
+}
+
+.hairline-t {
+  border-top: 1px solid var(--border-hairline);
+}
+
+.hairline-b {
+  border-bottom: 1px solid var(--border-hairline);
+}
+
+.hairline-l {
+  border-left: 1px solid var(--border-hairline);
+}
+
+.hairline-r {
+  border-right: 1px solid var(--border-hairline);
+}
+
+/* Clean dark scrollbars */
+* {
+  scrollbar-width: thin;
+  scrollbar-color: rgba(255, 255, 255, 0.14) transparent;
+}
+
+*::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+*::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+*::-webkit-scrollbar-thumb {
+  background-color: rgba(255, 255, 255, 0.14);
+  border-radius: 3px;
+}
+
+*::-webkit-scrollbar-thumb:hover {
+  background-color: rgba(255, 255, 255, 0.24);
+}
