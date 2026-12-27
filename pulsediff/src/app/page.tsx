@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useState, useSyncExternalStore } from "react";
 import { AlertCircle, Globe, Play } from "lucide-react";
 import { ExportModal } from "@/components/ExportModal";
 import { HistoryDrawer } from "@/components/HistoryDrawer";
@@ -16,7 +16,46 @@ const DEMO_CANDIDATE_URL = "/api/mock/v2";
 const PUBLIC_BASE_URL = "https://jsonplaceholder.typicode.com/posts/1";
 const PUBLIC_CANDIDATE_URL = "https://jsonplaceholder.typicode.com/posts/2";
 const HISTORY_STORAGE_KEY = "pulsediff_history_v1";
+const HISTORY_EVENT = "pulsediff-history-change";
 const MAX_HISTORY_ITEMS = 10;
+const EMPTY_HISTORY: SavedRun[] = [];
+
+let cachedHistoryRaw: string | null = null;
+let cachedHistoryParsed: SavedRun[] = EMPTY_HISTORY;
+
+function subscribeHistory(onStoreChange: () => void): () => void {
+  window.addEventListener("storage", onStoreChange);
+  window.addEventListener(HISTORY_EVENT, onStoreChange);
+  return () => {
+    window.removeEventListener("storage", onStoreChange);
+    window.removeEventListener(HISTORY_EVENT, onStoreChange);
+  };
+}
+
+function getHistorySnapshot(): SavedRun[] {
+  try {
+    const raw = window.localStorage.getItem(HISTORY_STORAGE_KEY);
+    if (raw === cachedHistoryRaw) {
+      return cachedHistoryParsed;
+    }
+    cachedHistoryRaw = raw;
+    if (!raw) {
+      cachedHistoryParsed = EMPTY_HISTORY;
+      return cachedHistoryParsed;
+    }
+    const parsed = JSON.parse(raw) as SavedRun[];
+    cachedHistoryParsed = Array.isArray(parsed)
+      ? parsed.slice(0, MAX_HISTORY_ITEMS)
+      : EMPTY_HISTORY;
+    return cachedHistoryParsed;
+  } catch {
+    return EMPTY_HISTORY;
+  }
+}
+
+function getServerHistorySnapshot(): SavedRun[] {
+  return EMPTY_HISTORY;
+}
 
 const focusRing =
   "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#4F8FF7] focus-visible:ring-offset-1 focus-visible:ring-offset-[#0B0D10]";
@@ -102,27 +141,19 @@ export default function HomePage() {
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [result, setResult] = useState<DiffResponse | null>(null);
 
-  const [history, setHistory] = useState<SavedRun[]>([]);
+  const history = useSyncExternalStore(
+    subscribeHistory,
+    getHistorySnapshot,
+    getServerHistorySnapshot,
+  );
   const [isHistoryOpen, setIsHistoryOpen] = useState(false);
   const [isExportOpen, setIsExportOpen] = useState(false);
 
-  useEffect(() => {
-    try {
-      const raw = window.localStorage.getItem(HISTORY_STORAGE_KEY);
-      if (!raw) return;
-      const parsed = JSON.parse(raw) as SavedRun[];
-      if (Array.isArray(parsed)) {
-        setHistory(parsed.slice(0, MAX_HISTORY_ITEMS));
-      }
-    } catch {
-      // Ignore malformed localStorage entries
-    }
-  }, []);
-
   const persistHistory = useCallback((runs: SavedRun[]) => {
-    setHistory(runs);
     try {
-      window.localStorage.setItem(HISTORY_STORAGE_KEY, JSON.stringify(runs));
+      const next = runs.slice(0, MAX_HISTORY_ITEMS);
+      window.localStorage.setItem(HISTORY_STORAGE_KEY, JSON.stringify(next));
+      window.dispatchEvent(new Event(HISTORY_EVENT));
     } catch {
       // Ignore storage quota errors
     }

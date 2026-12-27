@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { formatCiTextReport } from "@/lib/exports";
 import {
   computeDeltas,
   computeLatencyStats,
@@ -273,6 +274,28 @@ export async function POST(req: NextRequest) {
     summary,
     deltas,
   };
+
+  const format = req.nextUrl.searchParams.get("format");
+  const failOnWarn = req.nextUrl.searchParams.get("failOnWarn") === "1";
+
+  if (format === "ci") {
+    const isBlocked =
+      response.verdict === "FAIL" ||
+      (failOnWarn && response.verdict === "WARN");
+    const p95DeltaHeader = `${response.deltas.p95Pct > 0 ? "+" : ""}${response.deltas.p95Pct}%`;
+    const report = formatCiTextReport(response, failOnWarn);
+
+    return new NextResponse(report, {
+      status: isBlocked ? 422 : 200,
+      headers: {
+        "Content-Type": "text/plain; charset=utf-8",
+        "Cache-Control": "no-store",
+        "X-PulseDiff-Verdict": response.verdict,
+        "X-PulseDiff-Breaking-Count": String(response.summary.breakingCount),
+        "X-PulseDiff-P95-Delta": p95DeltaHeader,
+      },
+    });
+  }
 
   return NextResponse.json(response, {
     status: 200,
