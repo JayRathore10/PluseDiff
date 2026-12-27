@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { formatCiTextReport } from "@/lib/exports";
+import { diffResponseHeaders } from "@/lib/headerDiff";
 import {
   computeDeltas,
   computeLatencyStats,
@@ -58,6 +59,7 @@ async function executeSingleRequest(
   sample: BurstSample;
   parsedJson: unknown | null;
   rawPreview: string | null;
+  responseHeaders: Record<string, string> | null;
   parseError?: string;
 }> {
   const controller = new AbortController();
@@ -77,6 +79,11 @@ async function executeSingleRequest(
     }
 
     const res = await fetch(url, init);
+    const responseHeaders: Record<string, string> = {};
+    res.headers.forEach((value, key) => {
+      responseHeaders[key.toLowerCase()] = value;
+    });
+
     const text = await res.text();
     const latencyMs = Math.round((performance.now() - start) * 100) / 100;
     const bytes = new TextEncoder().encode(text).length;
@@ -102,6 +109,7 @@ async function executeSingleRequest(
       },
       parsedJson,
       rawPreview: text.slice(0, 12000),
+      responseHeaders,
       parseError,
     };
   } catch (err) {
@@ -124,6 +132,7 @@ async function executeSingleRequest(
       },
       parsedJson: null,
       rawPreview: null,
+      responseHeaders: null,
       parseError: message,
     };
   } finally {
@@ -138,7 +147,7 @@ async function runBurst(
   burstCount: number,
   headers: Record<string, string>,
   body: string | undefined,
-): Promise<EndpointResult> {
+): Promise<{ result: EndpointResult; responseHeaders: Record<string, string> }> {
   const tasks = Array.from({ length: burstCount }, (_, i) =>
     executeSingleRequest(resolvedUrl, method, headers, body, i + 1),
   );
@@ -156,19 +165,23 @@ async function runBurst(
 
   const firstWithJson = results.find((r) => r.parsedJson !== null);
   const firstWithPreview = results.find((r) => r.rawPreview !== null);
+  const firstWithHeaders = results.find((r) => r.responseHeaders !== null);
   const firstError =
     results.find((r) => r.sample.error)?.sample.error ??
     results.find((r) => r.parseError)?.parseError;
 
   return {
-    url: rawUrl,
-    resolvedUrl,
-    stats,
-    samples,
-    sampleBody: firstWithJson?.parsedJson ?? null,
-    rawBodyPreview: firstWithPreview?.rawPreview ?? null,
-    statusCodes,
-    error: firstWithJson ? undefined : firstError,
+    result: {
+      url: rawUrl,
+      resolvedUrl,
+      stats,
+      samples,
+      sampleBody: firstWithJson?.parsedJson ?? null,
+      rawBodyPreview: firstWithPreview?.rawPreview ?? null,
+      statusCodes,
+      error: firstWithJson ? undefined : firstError,
+    },
+    responseHeaders: firstWithHeaders?.responseHeaders ?? {},
   };
 }
 
@@ -222,13 +235,19 @@ export async function POST(req: NextRequest) {
       }
     }
   }
+  const hasAcceptEncoding = Object.keys(headers).some(
+    (k) => k.toLowerCase() === "accept-encoding",
+  );
+  if (!hasAcceptEncoding) {
+    headers["Accept-Encoding"] = "gzip, deflate, br";
+  }
 
   const body =
     typeof payload.body === "string" && payload.body.length > 0
       ? payload.body
       : undefined;
 
-  const [baseResult, candidateResult] = await Promise.all([
+  const [baseBurst, candidateBurst] = await Promise.all([
     runBurst(baseUrl, baseCheck.resolved, method, burstCount, headers, body),
     runBurst(
       candidateUrl,
@@ -240,17 +259,25 @@ export async function POST(req: NextRequest) {
     ),
   ]);
 
+  const baseResult = baseBurst.result;
+  const candidateResult = candidateBurst.result;
+
   const schemaChanges = diffSchemas(
     baseResult.sampleBody,
     candidateResult.sampleBody,
   );
   const summary = summarizeChanges(schemaChanges);
   const deltas = computeDeltas(baseResult.stats, candidateResult.stats);
+  const { diffs: headerDiffs, summary: headerSummary } = diffResponseHeaders(
+    baseBurst.responseHeaders,
+    candidateBurst.responseHeaders,
+  );
   const { verdict, verdictReasons } = evaluateVerdict(
     baseResult,
     candidateResult,
     summary,
     deltas,
+    headerSummary,
   );
 
   const normalizedRequest: DiffRequest = {
@@ -258,7 +285,7 @@ export async function POST(req: NextRequest) {
     candidateUrl,
     method,
     burstCount,
-    headers: Object.keys(headers).length > 1 ? headers : undefined,
+    headers: payload.headers,
     body,
   };
 
@@ -273,6 +300,8 @@ export async function POST(req: NextRequest) {
     schemaChanges,
     summary,
     deltas,
+    headerDiffs,
+    headerSummary,
   };
 
   const format = req.nextUrl.searchParams.get("format");

@@ -119,7 +119,11 @@ async function handleRequest() {
   return NextResponse.json(buildBaselinePayload(), {
     status: 200,
     headers: {
-      "Cache-Control": "no-store",
+      "Content-Type": "application/json; charset=utf-8",
+      "Cache-Control": "public, max-age=300",
+      "Access-Control-Allow-Origin": "https://app.pulsediff.dev",
+      "X-Content-Type-Options": "nosniff",
+      Vary: "Accept-Encoding",
     },
   });
 }

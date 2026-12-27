@@ -2,6 +2,7 @@ import type {
   BurstSample,
   DiffSummary,
   EndpointResult,
+  HeaderDiffSummary,
   LatencyDeltas,
   LatencyStats,
   SchemaChange,
@@ -95,6 +96,7 @@ export function evaluateVerdict(
   candidate: EndpointResult,
   summary: DiffSummary,
   deltas: LatencyDeltas,
+  headerSummary?: HeaderDiffSummary,
 ): { verdict: Verdict; verdictReasons: string[] } {
   const failReasons: string[] = [];
   const warnReasons: string[] = [];
@@ -109,6 +111,12 @@ export function evaluateVerdict(
   if (summary.breakingCount > 0) {
     failReasons.push(
       `${summary.breakingCount} breaking schema ${summary.breakingCount === 1 ? "change" : "changes"} detected.`,
+    );
+  }
+
+  if (headerSummary && headerSummary.breaking > 0) {
+    failReasons.push(
+      `${headerSummary.breaking} breaking HTTP ${headerSummary.breaking === 1 ? "header change" : "header changes"} detected.`,
     );
   }
 
@@ -142,6 +150,12 @@ export function evaluateVerdict(
   if (deltas.payloadPct > 30) {
     warnReasons.push(
       `Payload size grew +${deltas.payloadPct}% (+${deltas.payloadBytes} B).`,
+    );
+  }
+
+  if (headerSummary && headerSummary.warning > 0) {
+    warnReasons.push(
+      `${headerSummary.warning} HTTP header ${headerSummary.warning === 1 ? "regression" : "regressions"} detected.`,
     );
   }
 

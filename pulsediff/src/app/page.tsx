@@ -1,18 +1,18 @@
 "use client";
 
 import { useCallback, useEffect, useState, useSyncExternalStore } from "react";
-import { AlertCircle, Globe, Play } from "lucide-react";
+import { AlertCircle, Globe } from "lucide-react";
 import { ExportModal } from "@/components/ExportModal";
 import { HistoryDrawer } from "@/components/HistoryDrawer";
 import { LatencyPanel } from "@/components/LatencyPanel";
 import { RequestControls } from "@/components/RequestControls";
 import { SchemaDiffPanel } from "@/components/SchemaDiffPanel";
-import { TopBar } from "@/components/TopBar";
+import { type DemoScenario, TopBar } from "@/components/TopBar";
 import { VerdictStrip } from "@/components/VerdictStrip";
 import type { DiffResponse, HttpMethod, SavedRun } from "@/lib/types";
 
 const DEMO_BASE_URL = "/api/mock/v1";
-const DEMO_CANDIDATE_URL = "/api/mock/v2";
+const DEMO_CANDIDATE_URL = "/api/mock/v2?scenario=fail";
 const PUBLIC_BASE_URL = "https://jsonplaceholder.typicode.com/posts/1";
 const PUBLIC_CANDIDATE_URL = "https://jsonplaceholder.typicode.com/posts/2";
 const HISTORY_STORAGE_KEY = "pulsediff_history_v1";
@@ -253,15 +253,31 @@ export default function HomePage() {
     ],
   );
 
-  const handleLoadDemo = useCallback(() => {
-    setMethod("GET");
-    setBaseUrl(DEMO_BASE_URL);
-    setCandidateUrl(DEMO_CANDIDATE_URL);
-    setBurstCount(10);
-    setHeadersText("");
-    setBodyText("");
-    void runDiff(DEMO_BASE_URL, DEMO_CANDIDATE_URL);
-  }, [runDiff]);
+  const handleRunScenario = useCallback(
+    (scenario: DemoScenario) => {
+      const targetCand = `/api/mock/v2?scenario=${scenario}`;
+      setMethod("GET");
+      setBaseUrl(DEMO_BASE_URL);
+      setCandidateUrl(targetCand);
+      setBurstCount(10);
+      setHeadersText("");
+      setBodyText("");
+      void runDiff(DEMO_BASE_URL, targetCand);
+    },
+    [runDiff],
+  );
+
+  const activeScenario: DemoScenario | null =
+    baseUrl === DEMO_BASE_URL && candidateUrl === "/api/mock/v2?scenario=pass"
+      ? "pass"
+      : baseUrl === DEMO_BASE_URL &&
+          candidateUrl === "/api/mock/v2?scenario=warn"
+        ? "warn"
+        : baseUrl === DEMO_BASE_URL &&
+            (candidateUrl === "/api/mock/v2?scenario=fail" ||
+              candidateUrl === "/api/mock/v2")
+          ? "fail"
+          : null;
 
   const handleLoadPublicPreset = useCallback(() => {
     setMethod("GET");
@@ -304,7 +320,9 @@ export default function HomePage() {
       <TopBar
         historyCount={history.length}
         hasResult={result !== null}
-        onLoadDemo={handleLoadDemo}
+        isLoading={isLoading}
+        activeScenario={activeScenario}
+        onRunScenario={handleRunScenario}
         onToggleHistory={() => setIsHistoryOpen((v) => !v)}
         onOpenExport={() => setIsExportOpen(true)}
       />
@@ -371,25 +389,45 @@ export default function HomePage() {
               recursive JSON type contracts, and surfaces breaking schema
               regressions alongside p50/p95 tail latency spikes.
             </p>
-            <div className="flex flex-wrap items-center gap-3">
+            <div className="flex flex-wrap items-center gap-2">
               <button
                 type="button"
-                onClick={handleLoadDemo}
-                className={`h-9 px-4 rounded bg-[#4F8FF7] hover:bg-[#3B7AE0] text-[#0B0D10] font-semibold text-xs inline-flex items-center gap-2 transition-colors duration-150 ease-out ${focusRing}`}
+                disabled={isLoading}
+                onClick={() => handleRunScenario("fail")}
+                className={`h-9 px-3 rounded bg-[#4F8FF7] hover:bg-[#3B7AE0] text-[#0B0D10] font-semibold text-xs inline-flex items-center gap-2 transition-colors duration-150 ease-out disabled:opacity-50 ${focusRing}`}
               >
-                <Play className="w-3.5 h-3.5" strokeWidth={1.5} />
-                <span>Run Built-in v1 vs v2 Demo</span>
+                <span className="w-1.5 h-1.5 rounded-full bg-[#E06C75]" />
+                <span>Run Fail Demo</span>
               </button>
               <button
                 type="button"
-                onClick={handleLoadPublicPreset}
-                className={`h-9 px-3 rounded bg-[#1A1F28] border border-white/[0.08] hover:border-white/[0.14] text-[#E6EAF0] font-medium text-xs inline-flex items-center gap-2 transition-colors duration-150 ease-out ${focusRing}`}
+                disabled={isLoading}
+                onClick={() => handleRunScenario("warn")}
+                className={`h-9 px-3 rounded bg-[#1A1F28] border border-white/[0.08] hover:border-white/[0.14] text-[#E6EAF0] font-medium text-xs inline-flex items-center gap-2 transition-colors duration-150 ease-out disabled:opacity-50 ${focusRing}`}
               >
-                <Globe className="w-3.5 h-3.5 text-[#9BA3B0]" strokeWidth={1.5} />
+                <span className="w-1.5 h-1.5 rounded-full bg-[#D19A66]" />
+                <span>Run Warn Demo</span>
+              </button>
+              <button
+                type="button"
+                disabled={isLoading}
+                onClick={() => handleRunScenario("pass")}
+                className={`h-9 px-3 rounded bg-[#1A1F28] border border-white/[0.08] hover:border-white/[0.14] text-[#E6EAF0] font-medium text-xs inline-flex items-center gap-2 transition-colors duration-150 ease-out disabled:opacity-50 ${focusRing}`}
+              >
+                <span className="w-1.5 h-1.5 rounded-full bg-[#6FB98F]" />
+                <span>Run Pass Demo</span>
+              </button>
+              <button
+                type="button"
+                disabled={isLoading}
+                onClick={handleLoadPublicPreset}
+                className={`h-9 px-3 rounded bg-[#1A1F28] border border-white/[0.08] hover:border-white/[0.14] text-[#9BA3B0] hover:text-[#E6EAF0] font-medium text-xs inline-flex items-center gap-2 transition-colors duration-150 ease-out disabled:opacity-50 ${focusRing}`}
+              >
+                <Globe className="w-3.5 h-3.5" strokeWidth={1.5} />
                 <span>Test Public JSONPlaceholder API</span>
               </button>
-              <span className="text-xs font-mono text-[#6E7787]">
-                Shortcut: Ctrl/Cmd + Enter
+              <span className="text-xs font-mono text-[#6E7787] ml-1">
+                Ctrl/Cmd + Enter
               </span>
             </div>
           </div>

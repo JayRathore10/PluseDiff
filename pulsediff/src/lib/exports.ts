@@ -45,6 +45,30 @@ export function formatCiTextReport(
     }
   }
 
+  const headerSummary = result.headerSummary;
+  const flaggedHeaders = (result.headerDiffs ?? []).filter(
+    (h) => h.severity === "breaking" || h.severity === "warning",
+  );
+  if (
+    headerSummary &&
+    headerSummary.breaking + headerSummary.warning > 0 &&
+    flaggedHeaders.length > 0
+  ) {
+    lines.push("------------------------------------------------------------");
+    lines.push(
+      `INFRA / HEADERS (${headerSummary.breaking} breaking, ${headerSummary.warning} warnings, ${headerSummary.safe} safe)`,
+    );
+    for (const h of flaggedHeaders) {
+      const tag = (h.severity === "breaking" ? "[BREAKING]" : "[WARN]").padEnd(
+        11,
+      );
+      const name = h.header.padEnd(28);
+      const baseVal = h.baseValue ?? "(missing)";
+      const candVal = h.candidateValue ?? "(missing)";
+      lines.push(`  ${tag}${name} ${baseVal} -> ${candVal}`);
+    }
+  }
+
   lines.push("------------------------------------------------------------");
   if (isBlocked) {
     lines.push("GATE RESULT: BLOCKED (exit 22 via curl --fail-with-body)");
@@ -152,6 +176,23 @@ export function generatePrMarkdown(result: DiffResponse): string {
         ].join("\n")
       : "### Breaking Schema Changes\nNone detected.";
 
+  const headerSummary = result.headerSummary;
+  const flaggedHeaders = (result.headerDiffs ?? []).filter(
+    (h) => h.severity === "breaking" || h.severity === "warning",
+  );
+  const headerSection =
+    headerSummary &&
+    headerSummary.breaking + headerSummary.warning > 0 &&
+    flaggedHeaders.length > 0
+      ? "\n\n### Infra / Response Headers\n| Header | Base | Candidate | Severity |\n| :--- | :--- | :--- | :--- |\n" +
+        flaggedHeaders
+          .map(
+            (h) =>
+              `| \`${h.header}\` | \`${h.baseValue ?? "(missing)"}\` | \`${h.candidateValue ?? "(missing)"}\` | \`${h.severity.toUpperCase()}\` |`,
+          )
+          .join("\n")
+      : "";
+
   const reasonsList = verdictReasons.map((r) => `- ${r}`).join("\n");
 
   return `## PulseDiff Report — Verdict: **${verdict}**
@@ -168,7 +209,7 @@ export function generatePrMarkdown(result: DiffResponse): string {
 | **Payload Size** | ${base.stats.payloadBytes} B | ${candidate.stats.payloadBytes} B | ${formatSigned(deltas.payloadBytes, " B")} (${formatSigned(deltas.payloadPct, "%")}) |
 | **Success Rate** | ${base.stats.successRate}% | ${candidate.stats.successRate}% | ${summary.breakingCount} breaking / ${summary.warningCount} warn / ${summary.safeCount} safe |
 
-${breakingSection}
+${breakingSection}${headerSection}
 
 ### Gate Reasons
 ${reasonsList}`;
